@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Verbrauch</title>
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1C1F23" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <h1><img src="icons/favicon-64.png" alt="" width="28" height="28">Verbrauch</h1>
+    <nav id="nav">
+      <button data-view="home"><svg class="ic" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg><b>Übersicht</b></button>
+      <button data-view="strom"><svg class="ic" viewBox="0 0 24 24"><path class="fill" d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><b>Strom</b></button>
+      <button data-view="gas"><svg class="ic" viewBox="0 0 24 24"><path class="fill" d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 3-6 0 2 1 3 2 3 1-2 0-5 1-8z"/></svg><b>Gas</b></button>
+      <button data-view="wasser"><svg class="ic" viewBox="0 0 24 24"><path class="fill" d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg><b>Wasser</b></button>
+      <button data-view="solar"><svg class="ic" viewBox="0 0 24 24"><circle class="fill" cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg><b>Solar</b></button>
+      <button data-view="settings"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M5.6 18.4l2-2M16.4 7.6l2-2"/></svg><b>Einstellungen</b></button>
+    </nav>
+    <button id="syncChip" class="chip" type="button">…</button>
+    <button id="gear" type="button" aria-label="Einstellungen"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M5.6 18.4l2-2M16.4 7.6l2-2"/></svg></button>
+  </header>
+  <main id="main"></main>
+  <button id="fab" type="button" class="btn primary">+ Zählerstand erfassen</button>
+  <div id="toast" role="status"></div>
+</div>
+<dialog id="dlg"></dialog>
+<dialog id="dlg2"></dialog>
+<script src="core.js"></script>
+<script src="app.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer onload="window.gisLoaded && window.gisLoaded()"></script>
+</body>
+</html>
