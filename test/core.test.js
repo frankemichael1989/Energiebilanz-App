@@ -190,3 +190,28 @@ test('Prüfung einer neuen Ablesung', () => {
   assert.strictEqual(C.checkReading(rd, '', 210).type, 'date');
   assert.strictEqual(C.checkReading(rd, '2026-03-01', 205, null, 'gas2026-03-01'), null);
 });
+
+// Aufbau wie der Export der Anker-App (Werte erfunden): erst eine Erklärzeile, dann die Überschriften.
+const ANKER = '"Definition: Netzimport = Netzstrom zu Haushalt + Netzstrom zu Speicher; Eigenverbrauch = a + b, c"\n' +
+  'Datum,Eigenverbrauch (kWh),Netzimport (kWh),Gesamte Solarstromerzeugung (kWh),Solarstrom zu Speicher (kWh),Solarstrom-Einspeisung (kWh),Speicher-Einspeisung (kWh),PV1-Erzeugung (kWh),PV2-Erzeugung (kWh),Speicherladung (kWh)\n';
+
+test('Anker-Export: Erklärzeile überspringen, Spalten richtig wählen', () => {
+  const p = C.parseCsv('\ufeff' + ANKER + '05/03/2026,1.00,0.00,1.50,0.40,0.10,0.00,0.70,0.80,0.40\n');
+  assert.strictEqual(p.header[0], 'Datum'); assert.strictEqual(p.dateCol, 0);
+  assert.deepStrictEqual(p.pvCols, [3]); assert.strictEqual(p.feedCol, 5);
+  assert.deepStrictEqual(C.solarRows(p, p), [{ date: '2026-03-05', pv: 1.5, feed: 0.1 }]);
+});
+
+test('Schrägstrich-Daten: Tag zuerst, außer die Datei zeigt klar Monat zuerst', () => {
+  const de = C.parseCsv('Datum,Ertrag (kWh)\n05/03/2026,1\n29/12/2026,2\n');
+  assert.deepStrictEqual(C.solarRows(de, de).map(d => d.date), ['2026-03-05', '2026-12-29']);
+  const us = C.parseCsv('Date,Yield (kWh)\n05/03/2026,1\n10/25/2026,2\n');
+  assert.deepStrictEqual(C.solarRows(us, us).map(d => d.date), ['2026-05-03', '2026-10-25']);
+});
+
+test('mehrere Exportdateien werden zusammengelegt, fremde Spalten nicht', () => {
+  const a = C.parseCsv(ANKER + '28/12/2026,1,0,1.5,0,0,0,0,0,0\n'), b = C.parseCsv(ANKER + '29/12/2026,1,0,2.5,0,0,0,0,0,0\n');
+  const all = C.joinCsv([a, b]);
+  assert.deepStrictEqual(C.solarRows(all, all).map(d => d.pv), [1.5, 2.5]);
+  assert.strictEqual(C.joinCsv([a, C.parseCsv('Datum;Ertrag\n2026-05-01;1\n')]), null);
+});

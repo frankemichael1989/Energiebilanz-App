@@ -22,4 +22,4 @@ Die App nutzt dieselbe Google-Anbindung wie das Haushaltsbuch. Bei Google ist ni
 ## Für Änderungen am Code
 
 `core.js` rechnet, `app.js` ist die Oberfläche. Tests: `node --test test/core.test.js`.
-Nach jeder Änderung die Zahl bei `verbrauch-v2` in `sw.js` erhöhen.
+Nach jeder Änderung die Zahl bei `verbrauch-v3` in `sw.js` erhöhen.

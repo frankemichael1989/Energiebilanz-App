@@ -334,12 +334,12 @@ function solarSummary(t) {
 function renderSolar(el) {
   const days = solarDays(), t = solarTotals(days), year = yearSel.solar || +t.year;
   const feed = t.cur.reduce((s, d) => s + (d.feed || 0), 0), measured = t.cur.filter(d => d.feed != null).length;
-  el.innerHTML = titleBar('Solar', '<label class="btn primary filebtn">CSV importieren<input type="file" id="csvin" accept=".csv,text/csv,text/comma-separated-values,text/plain" hidden></label>', 'solar') +
+  el.innerHTML = titleBar('Solar', '<label class="btn primary filebtn">CSV importieren<input type="file" id="csvin" multiple accept=".csv,text/csv,text/comma-separated-values,text/plain" hidden></label>', 'solar') +
     `<div class="card"><h2>Balkonkraftwerk</h2>${days.length ? solarSummary(t) + `<div class="small muted" style="margin-top:8px">Letzter Tag: ${fmtDate(days[0].date)}. ${measured ? `Ins Netz eingespeist ${t.year}: ${n1(feed)} kWh.` : ''} Die Ersparnis ist der selbst genutzte Ertrag mal Arbeitspreis Strom${measured < t.cur.length ? `, ohne Einspeisewert mit ${n1(solarShare() * 100, 0)} % Eigenverbrauch` : ''}.</div>` : '<div class="empty">Tippe in der Anker-App auf der Startseite auf „Daten exportieren“, speichere die CSV-Datei und wähle sie hier mit „CSV importieren“ aus.</div>'}
       <div class="row spread" style="margin-top:10px"><button class="link" id="share">Eigenverbrauch: ${n1(solarShare() * 100, 0)} %</button><button class="link" id="adds">Tag von Hand eintragen</button></div></div>
     <div class="card"><div class="row spread"><h2>Ertrag je Monat in kWh</h2><div class="seg"><button data-y="-1" aria-label="Jahr zurück">‹</button><button class="on">${year}</button><button data-y="1" aria-label="Jahr vor">›</button></div></div>${slot(W => chartHtml(solarMonthly(days, year), solarMonthly(days, year - 1), year, 'kWh', W))}</div>
     ${days.length ? `<div class="card"><h2>Letzte Tage</h2><ul class="list">${days.slice(0, 14).map(d => `<li class="item" data-s="${esc(d.id)}" tabindex="0" role="button"><div class="grow"><div class="t">${fmtDate(d.date)}</div>${d.feed != null ? `<div class="s">davon eingespeist ${n1(d.feed, 2)} kWh</div>` : ''}</div><span class="a">${n1(d.pv, 2)} kWh</span></li>`).join('')}</ul></div>` : ''}`;
-  $('#csvin', el).onchange = async e => { const f = e.target.files[0]; if (f) importCsv(await f.text()); e.target.value = ''; };
+  $('#csvin', el).onchange = async e => { const files = [...e.target.files]; if (files.length) importCsv(await Promise.all(files.map(f => f.text()))); e.target.value = ''; };
   $('#adds', el).onclick = () => editSolar();
   $('#share', el).onclick = () => formDlg('Eigenverbrauch', '<div class="small muted">Anteil des Ertrags, den du selbst nutzt. Gilt nur für Tage ohne gemessene Einspeisung.</div>' + field('Anteil in Prozent', 'share', inNum(solarShare() * 100)),
     v => { const n = Core.num(v.share); if (!(n >= 0 && n <= 100)) return 'Bitte 0 bis 100 eingeben.'; upsert('prefs', { id: 'solar', share: n }); });
@@ -360,29 +360,32 @@ function editSolar(d) {
     d && (() => upsert('solar', { ...d, deleted: true })));
 }
 // Vorschau mit Spaltenwahl, weil die Anker-App je nach Modell andere Spalten liefert.
-function importCsv(text) {
-  const csv = Core.parseCsv(text);
+function importCsv(texts) {
+  const csv = Core.joinCsv(texts.map(Core.parseCsv));
+  if (!csv) return toast('Die Dateien haben unterschiedliche Spalten. Wähle sie einzeln aus.');
+  const found = csv.pvCols.length > 0;
   if (csv.dateCol < 0) return toast('In der Datei wurde keine Spalte mit Datum gefunden.');
   const opts = (sel, none) => (none ? `<option value="-1">${none}</option>` : '') + csv.header.map((h, i) => `<option value="${i}" ${sel === i ? 'selected' : ''}>${esc(h || 'Spalte ' + (i + 1))}</option>`).join('');
   dlg.innerHTML = `<form><h2>Daten importieren</h2>
+    <div id="prev" class="scroll"></div>
+    <details ${found ? '' : 'open'}><summary>Spalten ändern</summary>
     <label>Datum<select name="date">${opts(csv.dateCol)}</select></label>
     <label>Solarertrag (mehrere Haken werden addiert)</label><div class="checks">${csv.header.map((h, i) => `<label><input type="checkbox" name="pv" value="${i}" ${csv.pvCols.includes(i) ? 'checked' : ''}>${esc(h || 'Spalte ' + (i + 1))}</label>`).join('')}</div>
-    <label>Einspeisung ins Netz<select name="feed">${opts(csv.feedCol, 'Nicht vorhanden')}</select></label>
+    <label>Einspeisung ins Netz<select name="feed">${opts(csv.feedCol, 'Nicht vorhanden')}</select></label></details>
     <div class="small muted" style="margin-top:8px">Prüfe die Vorschau: Die Werte müssen Tageswerte in kWh sein. Tage, die schon da sind, werden ersetzt.</div>
-    <div id="prev" class="scroll" style="margin-top:8px"></div>
     <div class="actions"><button type="button" class="btn" data-x>Abbrechen</button><button class="btn primary" id="doimport">Importieren</button></div></form>`;
   const form = $('form', dlg);
   const rows = () => { const f = new FormData(form); return Core.solarRows(csv, { dateCol: +f.get('date'), pvCols: f.getAll('pv').map(Number), feedCol: +f.get('feed') }); };
   const preview = () => {
     const r = rows();
-    $('#prev', dlg).innerHTML = r.length ? `<div class="small"><b>${r.length} Tage</b> von ${fmtDate(r[0].date)} bis ${fmtDate(r[r.length - 1].date)}, zusammen ${n1(r.reduce((s, d) => s + d.pv, 0))} kWh</div><table><tr><th>Tag</th><th>Ertrag</th><th>Einspeisung</th></tr>${r.slice(0, 4).map(d => `<tr><td>${fmtDate(d.date)}</td><td>${n1(d.pv, 3)}</td><td>${d.feed == null ? '–' : n1(d.feed, 3)}</td></tr>`).join('')}</table>` : '<div class="err">Keine Werte erkannt. Wähle die passenden Spalten.</div>';
+    $('#prev', dlg).innerHTML = r.length ? `<div class="small"><b>${r.length} ${r.length === 1 ? 'Tag' : 'Tage'}</b> von ${fmtDate(r[0].date)} bis ${fmtDate(r[r.length - 1].date)}, zusammen ${n1(r.reduce((s, d) => s + d.pv, 0))} kWh</div><table><tr><th>Tag</th><th>Ertrag</th><th>Einspeisung</th></tr>${r.slice(0, 4).map(d => `<tr><td>${fmtDate(d.date)}</td><td>${n1(d.pv, 3)}</td><td>${d.feed == null ? '–' : n1(d.feed, 3)}</td></tr>`).join('')}</table>` : '<div class="err">Keine Werte erkannt. Wähle die passenden Spalten.</div>';
     $('#doimport', dlg).disabled = !r.length;
   };
   form.onchange = preview;
   form.onsubmit = e => {
     e.preventDefault();
     const r = rows(); for (const d of r) Core.put(db, 'solar', { id: d.date, ...d, deleted: false });
-    touch(); dlg.close(); render(); toast(`${r.length} Tage importiert.`);
+    touch(); dlg.close(); render(); toast(r.length === 1 ? '1 Tag importiert.' : `${r.length} Tage importiert.`);
   };
   $('[data-x]', dlg).onclick = () => dlg.close();
   preview(); dlg.showModal();

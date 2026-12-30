@@ -165,12 +165,13 @@ const Core = (() => {
   }
 
   // ───── CSV aus der Anker-App ─────
-  function isoDate(s) {
+  // monthFirst: nur für Schrägstrich-Daten im amerikanischen Format (Monat/Tag/Jahr).
+  function isoDate(s, monthFirst = false) {
     s = String(s).trim();
     let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/), y, mo, d;
     if (m) [, y, mo, d] = m;
     else if ((m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})/))) [, d, mo, y] = m;
-    else if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) { [, mo, d, y] = m; if (+mo > 12) [mo, d] = [d, mo]; }
+    else if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) { [, d, mo, y] = m; if (monthFirst || +mo > 12) [mo, d] = [d, mo]; }
     else return null;
     if (+y < 100) y = 2000 + +y;
     const out = `${y}-${String(+mo).padStart(2, '0')}-${String(+d).padStart(2, '0')}`;
@@ -186,11 +187,17 @@ const Core = (() => {
     }
     out.push(cur.trim()); return out;
   }
+  // Eine Datei ist nur dann „Monat zuerst“, wenn an zweiter Stelle etwas über 12 steht.
+  const isMonthFirst = (rows, col) => rows.some(r => +(String(r[col] ?? '').match(/^\d{1,2}\/(\d{1,2})\//)?.[1]) > 12);
+
   function parseCsv(text) {
     const lines = String(text).replace(/^\ufeff/, '').split(/\r?\n/).filter(l => l.trim());
     if (lines.length < 2) return { header: [], rows: [], dateCol: -1, pvCols: [], feedCol: -1 };
-    const sep = [';', '\t', ','].map(s => [s, splitLine(lines[0], s).length]).sort((a, b) => b[1] - a[1])[0][0];
-    const header = splitLine(lines[0], sep), rows = lines.slice(1).map(l => splitLine(l, sep));
+    // Die Überschriften stehen direkt über der ersten Zeile mit Datum; davor kann eine Erklärung stehen (Anker).
+    const first = lines.findIndex((l, i) => i > 0 && [';', '\t', ','].some(s => splitLine(l, s).some(c => isoDate(c))));
+    const head = first > 0 ? first - 1 : 0;
+    const sep = [';', '\t', ','].map(s => [s, splitLine(lines[head], s).length]).sort((a, b) => b[1] - a[1])[0][0];
+    const header = splitLine(lines[head], sep), rows = lines.slice(head + 1).map(l => splitLine(l, sep));
     const dateCol = header.findIndex((_, i) => rows.some(r => isoDate(r[i] ?? '')));
     const find = re => header.map((h, i) => i !== dateCol && re.test(h) ? i : -1).filter(i => i >= 0);
     const feedCol = find(/einspeis|netzeinsp|to.?grid|grid.?export|feed.?in|export/i)[0] ?? -1;
@@ -200,12 +207,16 @@ const Core = (() => {
     if (!pvCols.length) pvCols = rest(find(/solar|pv/i)).slice(0, 1);
     return { header, rows, dateCol, pvCols, feedCol };
   }
+  // Mehrere Exporte mit denselben Spalten als eine Tabelle; sonst null.
+  const joinCsv = list => list.every(c => c.header.join('|') === list[0].header.join('|')) ? { ...list[0], rows: list.flatMap(c => c.rows) } : null;
+
   // cols: { dateCol, pvCols, feedCol }. Ergebnis in kWh je Tag.
   function solarRows(csv, cols) {
     const factor = i => /[[(]\s*wh\s*[\])]|\bwh\b/i.test(csv.header[i]) && !/kwh/i.test(csv.header[i]) ? 0.001 : 1;
+    const monthFirst = isMonthFirst(csv.rows, cols.dateCol);
     const days = new Map(), round = v => Math.round(v * 1000) / 1000;
     for (const r of csv.rows) {
-      const date = isoDate(r[cols.dateCol] ?? ''); if (!date) continue;
+      const date = isoDate(r[cols.dateCol] ?? '', monthFirst); if (!date) continue;
       const pv = cols.pvCols.map(i => num(r[i]) * factor(i)).filter(Number.isFinite);
       if (!pv.length) continue;
       const feed = cols.feedCol >= 0 ? num(r[cols.feedCol]) * factor(cols.feedCol) : NaN;
@@ -246,6 +257,6 @@ const Core = (() => {
     return { db: out, localChanged, remoteChanged };
   }
 
-  return { COLLS, checkReading, yearSeries, energy, num, segments, usage, cost, period, paid, status, monthly, compare, isoDate, parseCsv, solarRows, savings, empty, put, mergeDb, tariffAt, sorted, addYears, toDay, toIso };
+  return { COLLS, checkReading, yearSeries, energy, num, segments, usage, cost, period, paid, status, monthly, compare, isoDate, parseCsv, joinCsv, solarRows, savings, empty, put, mergeDb, tariffAt, sorted, addYears, toDay, toIso };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
